@@ -188,9 +188,9 @@ def fig_train_acc(root, fig_dir):
         return
     plt = _mpl()
     datasets = [d for d in DS_ORDER if d in data]
-    ncol = min(4, len(datasets))
+    ncol = 2 if len(datasets) == 4 else min(3, len(datasets))
     nrow = int(np.ceil(len(datasets) / ncol))
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.4 * ncol, 2.7 * nrow), squeeze=False)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(3.6 * ncol, 2.6 * nrow), squeeze=False)
     for ax, d in zip(axes.flat, datasets):
         for m in MODEL_NAMES:
             if m not in data[d]:
@@ -213,8 +213,8 @@ def fig_train_acc(root, fig_dir):
     for ax in list(axes.flat)[len(datasets):]:
         ax.axis("off")
     h, lab = axes.flat[0].get_legend_handles_labels()
-    fig.tight_layout(rect=(0, 0.1 / nrow + 0.04, 1, 1))
-    fig.legend(h, lab, loc="lower center", ncol=4, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.16 / nrow + 0.02, 1, 1))
+    fig.legend(h, lab, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0), fontsize=8)
     fig.savefig(os.path.join(fig_dir, "train_acc.pdf"))
     fig.savefig(os.path.join(fig_dir, "train_acc.png"), dpi=200)
     plt.close(fig)
@@ -316,6 +316,86 @@ def fig_protocol(cv, fig_dir):
     plt.close(fig)
 
 
+# ------------------------------------------------------------------------------------------------
+# Compact LaTeX tables used in the report
+# ------------------------------------------------------------------------------------------------
+def write_report_tables(cv, root, out_dir):
+    datasets = [d for d in DS_ORDER if d in cv]
+    head = " & ".join(SHORT_DS[d] for d in datasets)
+    # Table: final-epoch accuracy (main result), best mean per column in bold
+    rows = []
+    best = {d: max(s["final"][0] for s in cv[d].values()) for d in datasets}
+    for m in MODEL_NAMES:
+        cells = []
+        for d in datasets:
+            s = cv[d].get(m)
+            if not s:
+                cells.append("--")
+                continue
+            txt = f"{s['final'][0]:.1f} $\\pm$ {s['final'][1]:.1f}"
+            if s["n_seeds"] < 3:
+                txt += f"$^{{{s['n_seeds']}}}$"
+            cells.append(f"\\textbf{{{txt}}}" if abs(s["final"][0] - best[d]) < 1e-9 else txt)
+        rows.append(DISPLAY[m].replace("–", "--") + " & " + " & ".join(cells) + r" \\")
+    wl_cells = []
+    for d in datasets:
+        w = wl_cv(root, d)
+        wl_cells.append(f"{w['acc'][0]:.1f} $\\pm$ {w['acc'][1]:.1f}$^\\ddagger$" if w else "--")
+    rows.append(r"\midrule" + "\n" + "WL subtree kernel & " + " & ".join(wl_cells) + r" \\")
+    with open(os.path.join(out_dir, "report_final.tex"), "w") as f:
+        f.write("\\begin{tabular}{l" + "c" * len(datasets) + "}\n\\toprule\nModel & " + head + r" \\" +
+                "\n\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
+    # Table: paper protocol (ours) vs paper
+    rows = []
+    for m in MODEL_NAMES:
+        cells = []
+        for d in datasets:
+            s = cv[d].get(m)
+            paper = PAPER_TABLE1.get(m, {}).get(d)
+            ptxt = f"{paper[0]:.1f}" if paper else "--"
+            cells.append((f"{s['paper'][0]:.1f}" if s else "--") + " / " + ptxt)
+        rows.append(DISPLAY[m].replace("–", "--") + " & " + " & ".join(cells) + r" \\")
+    with open(os.path.join(out_dir, "report_protocol.tex"), "w") as f:
+        f.write("\\begin{tabular}{l" + "c" * len(datasets) + "}\n\\toprule\nModel & " + head + r" \\" +
+                "\n\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
+
+
+def write_trainacc_table(root, out_dir):
+    ta = load_train_acc(root)
+    datasets = [d for d in DS_ORDER if d in ta and os.path.exists(os.path.join(root, "wl", f"{d}.json"))]
+    if not datasets:
+        return
+    rows = []
+    for d in datasets:
+        w = _load(os.path.join(root, "wl", f"{d}.json"))
+        c = w["ceilings"]
+        ceil = " & ".join(f"{100 * c[a]['ceiling_acc']:.1f}" for a in ("wl", "sum", "mean", "max"))
+        acc = []
+        for m in ("GIN-0", "GIN-eps", "SUM-1-LAYER", "MEAN-MLP", "MEAN-1-LAYER", "MAX-MLP", "MAX-1-LAYER"):
+            v = [100 * x[-1] for x in ta[d].get(m, [])]
+            acc.append(f"{np.mean(v):.1f}" if v else "--")
+        wlk = f"{100 * max(w['wl_kernel_train_acc'].values()):.1f}" if "wl_kernel_train_acc" in w else "--"
+        rows.append(f"{SHORT_DS[d]} & {ceil} & " + " & ".join(acc) + f" & {wlk}" + r" \\")
+    with open(os.path.join(out_dir, "report_trainacc.tex"), "w") as f:
+        f.write("\\begin{tabular}{l cccc ccccccc c}\n\\toprule\n"
+                "& \\multicolumn{4}{c}{Ceiling (Prop.~1)} & \\multicolumn{7}{c}{Final training accuracy} & \\\\\n"
+                "\\cmidrule(lr){2-5}\\cmidrule(lr){6-12}\n"
+                "Dataset & WL & Sum & Mean & Max & GIN-0 & GIN-$\\epsilon$ & Sum-1 & Mean-MLP & Mean-1 & Max-MLP & Max-1 & WL kernel \\\\\n"
+                "\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
+
+
+def unpack_bundle(root, repo):
+    """The raw results are committed as one archive, results/results_bundle.zip (GitHub's web upload
+    takes at most 100 files at a time). Unpack it on first use."""
+    import zipfile
+
+    bundle = os.path.join(repo, "results", "results_bundle.zip")
+    if os.path.exists(bundle) and not os.path.isdir(os.path.join(root, "cv")):
+        with zipfile.ZipFile(bundle) as z:
+            z.extractall(root)
+        print(f"unpacked {bundle} -> {root}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--results", default=None)
@@ -327,13 +407,16 @@ def main():
     out_dir = os.path.join(root, "summary")
     os.makedirs(fig_dir, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
+    unpack_bundle(root, repo)
     cv = summarise_cv(root)
     if cv:
         write_tables(cv, root, out_dir)
+        write_report_tables(cv, root, out_dir)
         slim = {d: {m: {k: v for k, v in s.items() if k != "runs"} for m, s in ms.items()} for d, ms in cv.items()}
         with open(os.path.join(out_dir, "cv_summary.json"), "w") as f:
             json.dump(slim, f, indent=1)
     table_ceilings(root, out_dir)
+    write_trainacc_table(root, out_dir)
     fig_train_acc(root, fig_dir)
     fig_synthetic(root, fig_dir)
     fig_protocol(cv, fig_dir)

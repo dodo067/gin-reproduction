@@ -5,3 +5,4 @@ __pycache__/
 .ipynb_checkpoints/
 results/cv_smoke/
 results/train_acc_smoke/
+!results/results_bundle.zip
