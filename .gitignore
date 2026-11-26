@@ -1,0 +1,7 @@
+data/
+__pycache__/
+*.pyc
+*.zip
+.ipynb_checkpoints/
+results/cv_smoke/
+results/train_acc_smoke/

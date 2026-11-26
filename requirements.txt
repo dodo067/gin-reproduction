@@ -1,0 +1,7 @@
+# torch is pre-installed on Colab and Kaggle; install it from pytorch.org elsewhere.
+torch_geometric>=2.3
+scikit-learn
+scipy
+numpy
+matplotlib
+pytest
