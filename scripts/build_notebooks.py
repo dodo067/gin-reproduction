@@ -141,11 +141,13 @@ NOTEBOOKS["05_cv_reddit_optional.ipynb"] = nb([
 # 05 · 10-fold CV on REDDIT-BINARY
 The most striking row of Table 1: with constant node features, mean and max models stay at 50%
 (chance) while GIN reaches ~92%. REDDIT graphs are large (~430 nodes), so to fit the free-GPU budget
-we run the three models that carry the claim (GIN-0, Mean-1-layer = GCN, Max-1-layer = GraphSAGE)
-for 50 epochs. The second cell runs the remaining models if GPU time is left."""),
+we run the three models that carry the claim: GIN-0 for 150 epochs, and Mean-1-layer (= GCN) and
+Max-1-layer (= GraphSAGE) for 50 epochs, since their output is provably the same for every graph.
+The last cell runs the remaining models if GPU time is left."""),
     *setup_cells(gpu=True),
-    code("!python scripts/run_cv.py --datasets REDDIT-BINARY --models GIN-0 MEAN-1-LAYER MAX-1-LAYER --epochs 50 --seeds 0 1 2"),
-    code("# optional\n!python scripts/run_cv.py --datasets REDDIT-BINARY --models GIN-eps SUM-1-LAYER MEAN-MLP MAX-MLP --epochs 50 --seeds 0 1 2"),
+    code("!python scripts/run_cv.py --datasets REDDIT-BINARY --models GIN-0 --epochs 150 --seeds 0 1 2"),
+    code("!python scripts/run_cv.py --datasets REDDIT-BINARY --models MEAN-1-LAYER MAX-1-LAYER --epochs 50 --seeds 0 1 2"),
+    code("# optional\n!python scripts/run_cv.py --datasets REDDIT-BINARY --models GIN-eps SUM-1-LAYER MEAN-MLP MAX-MLP --epochs 150 --seeds 0 1 2"),
     code(ZIP % ("results_05", "results_05")),
 ], gpu=True)
 
